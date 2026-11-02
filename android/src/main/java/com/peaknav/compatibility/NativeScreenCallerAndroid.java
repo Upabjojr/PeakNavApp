@@ -563,6 +563,8 @@ public class NativeScreenCallerAndroid extends NativeScreenCaller {
                             s("ask_open_location_settings"),
                             (paramDialogInterface, paramInt) -> {
                                 toSettings[0] = true;
+                                // The request waits for the user to come back with location on.
+                                locationSettingsTrip = true;
                                 Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
                                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                                 context.startActivity(intent);
@@ -649,6 +651,33 @@ public class NativeScreenCallerAndroid extends NativeScreenCaller {
     /** How long a request waits for a first position before the reader is told there is none. */
     private static final long NO_FIX_MILLIS = 15_000L;
 
+    /**
+     * Ends the request for the position still open, if any; main thread only. A new request
+     * replaces it - each tap of "here" added a listener of its own, all searching at once - and
+     * leaving the app ends it, rather than keep the GPS on in the background.
+     */
+    private Runnable cancelLocationRequest;
+
+    /** Set when the user left for the location settings, which ends no request; main thread only. */
+    private boolean locationSettingsTrip;
+
+    /** For AndroidLauncher.onPause: the request ends, unless the pause is the settings trip. */
+    public void cancelLocationRequestOnPause() {
+        if (locationSettingsTrip) {
+            locationSettingsTrip = false;
+            return;
+        }
+        cancelLocationRequest();
+    }
+
+    public void cancelLocationRequest() {
+        if (cancelLocationRequest != null) {
+            Runnable cancel = cancelLocationRequest;
+            cancelLocationRequest = null;
+            cancel.run();
+        }
+    }
+
     public CurrentLocationListener getCurrentLocationListener(Activity locContext) {
         ensureLocationManager();
 
@@ -662,6 +691,8 @@ public class NativeScreenCallerAndroid extends NativeScreenCaller {
 
                     return;
                 }
+                cancelLocationRequest();
+                locationSettingsTrip = false;
 
                 final int movesAtRequest = getC().L == null ? 0 : getC().L.getMovesByUser();
                 // Whether a position was handed over, or the question otherwise settled; set
@@ -761,7 +792,17 @@ public class NativeScreenCallerAndroid extends NativeScreenCaller {
                 // Bounded: removed only by a GPS fix, which indoors never comes, the request
                 // kept the GPS searching for as long as the app ran.
                 android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-                main.postDelayed(() -> locationManager.removeUpdates(locationListener), LOCATION_REQUEST_MILLIS);
+                final Runnable[] cancel = new Runnable[1];
+                cancel[0] = () -> {
+                    answered[0] = true;
+                    main.removeCallbacksAndMessages(null);
+                    locationManager.removeUpdates(locationListener);
+                    if (cancelLocationRequest == cancel[0]) {
+                        cancelLocationRequest = null;
+                    }
+                };
+                cancelLocationRequest = cancel[0];
+                main.postDelayed(cancel[0], LOCATION_REQUEST_MILLIS);
                 // No position in a while, and none known from before: the reader is not left
                 // waiting in silence. With location off, the dialog above settles it instead.
                 if (!offSettingsShown) {

@@ -1880,6 +1880,10 @@ public class MapViewerScreen implements Screen {
 		if (resumeDownload) {
 			resumeInterruptedDownload();
 		}
+		// After the resumed download, if any: it waits for that one to end.
+		Thread archives = new Thread(() -> getC().missingDataDownloader.deleteOldArchives(), "archives-prune");
+		archives.setDaemon(true);
+		archives.start();
 	}
 
 	/**

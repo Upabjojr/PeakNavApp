@@ -93,6 +93,22 @@ public final class DownloadedData {
         return bytes;
     }
 
+    /**
+     * Deletes the archives unpacked before a time, as {@link #deleteArchives()} does all of
+     * them; a download left unfinished that long goes too.
+     *
+     * @param cutoffMillis the time, as {@link File#lastModified()} gives it
+     * @return the bytes freed
+     */
+    public long deleteArchivesOlderThan(long cutoffMillis) {
+        Kind old = file -> ARCHIVES.is(file) && file.lastModified() < cutoffMillis;
+        long bytes = 0;
+        for (File folder : archiveFolders()) {
+            bytes += delete(folder, old, false);
+        }
+        return bytes;
+    }
+
     private List<File> archiveFolders() {
         List<File> folders = new ArrayList<>();
         folders.add(new File(root, DOWNLOADS + "/" + PathUtils.getElevationFolder() + "/zoom_06"));

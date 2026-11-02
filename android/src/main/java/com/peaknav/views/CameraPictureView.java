@@ -104,8 +104,10 @@ public class CameraPictureView extends Fragment {
                 if (getC() != null && getC().getMapViewerScreen() != null) {
                     getC().getMapViewerScreen().setPhotoLoading(true);
                 }
+                // Read now: finish() below pops this fragment, and on a busy executor the
+                // task ran after that, found no activity, and dropped the photo unsaid.
+                final FragmentActivity activity = getActivity();
                 getC().submitExecutorGeneric(() -> {
-                    FragmentActivity activity = getActivity();
                     if (activity == null) {
                         if (getC().getMapViewerScreen() != null) {
                             getC().getMapViewerScreen().setPhotoLoading(false);

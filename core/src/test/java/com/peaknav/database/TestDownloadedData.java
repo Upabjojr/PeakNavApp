@@ -163,6 +163,29 @@ class TestDownloadedData {
     }
 
     @Test
+    @DisplayName("only the archives unpacked before the cutoff go")
+    void archivesOlderThan(@TempDir Path root, @TempDir Path cache) throws IOException {
+        Records records = twoBlocks(root);
+        long now = System.currentTimeMillis();
+        long week = 7L * 24 * 60 * 60 * 1000;
+        File old = root.resolve("peaknav_downloads/elev_tiles/zoom_06/x_00033/y_00022.tar.gz").toFile();
+        File oldPart = file(root, "peaknav_downloads/elev_tiles/zoom_06/x_00033/y_00023.tar.gz.part-1234", 70);
+        assertTrue(old.setLastModified(now - week - 60_000));
+        assertTrue(oldPart.setLastModified(now - week - 60_000));
+        DownloadedData data = new DownloadedData(root.toFile(), cache.toFile(), records);
+
+        long before = data.archivesBytes();
+        assertEquals(1000 + 70, data.deleteArchivesOlderThan(now - week));
+        assertEquals(before - 1000 - 70, data.archivesBytes());
+
+        assertFalse(old.exists());
+        assertFalse(oldPart.exists());
+        assertTrue(exists(root, "peaknav_downloads/elev_tiles/zoom_06/x_00034/y_00022.tar.gz"), "a recent one stays");
+        assertTrue(exists(root, "elev_tiles/zoom_08/x_00132/y_00088/elev.z08.f000.jpg"), "the data stays");
+        assertTrue(records.has("elev", 33, 22, 6), "the records stay");
+    }
+
+    @Test
     @DisplayName("one block goes, with its roads; its neighbour and the database stay")
     void oneBlock(@TempDir Path root, @TempDir Path cache) throws IOException {
         Records records = twoBlocks(root);

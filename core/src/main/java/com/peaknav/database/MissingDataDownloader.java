@@ -72,6 +72,33 @@ public class MissingDataDownloader {
         }
     }
 
+    /**
+     * How long a phone keeps an archive after unpacking it (#64, #110): long enough for the
+     * area to be downloaded again from it, as one often is in the days after the first time,
+     * and no longer - kept for good, they added up to as much again as the data itself.
+     */
+    private static final long ARCHIVE_GRACE_MILLIS = 7L * 24 * 60 * 60 * 1000;
+
+    /**
+     * On a phone, deletes the archives unpacked more than {@link #ARCHIVE_GRACE_MILLIS} ago;
+     * a computer keeps them, as it has the room. Waits for a download running, whose archives
+     * it would otherwise take from under it.
+     */
+    public void deleteOldArchives() {
+        if (com.badlogic.gdx.Gdx.app == null) {
+            return;
+        }
+        com.badlogic.gdx.Application.ApplicationType type = com.badlogic.gdx.Gdx.app.getType();
+        if (type != com.badlogic.gdx.Application.ApplicationType.Android
+                && type != com.badlogic.gdx.Application.ApplicationType.iOS) {
+            return;
+        }
+        synchronized (this) {
+            DownloadedData.ofTheApp().deleteArchivesOlderThan(
+                    System.currentTimeMillis() - ARCHIVE_GRACE_MILLIS);
+        }
+    }
+
     /** The user stopped the download: the one running, and the ones waiting behind it. */
     public void cancel() {
         peakNavDownloadManager.cancel();
@@ -105,6 +132,7 @@ public class MissingDataDownloader {
         }
 
         PeakNavDownloadManager.Outcome outcome = peakNavDownloadManager.processQueue(generation);
+        deleteOldArchives();
 
         // This should be able to redraw the missing tiles after downloading
         // more data from the internet:

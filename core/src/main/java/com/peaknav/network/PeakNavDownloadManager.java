@@ -612,6 +612,9 @@ public class PeakNavDownloadManager {
                                 downloadFromProviders(target.candidateUrls, localFile);
                                 unpackTarGz(localFile, unpackRootFor(target.queuedTile));
                             }
+                            // A phone keeps it for a while from now, not from when it was fetched
+                            // (MissingDataDownloader.deleteOldArchives).
+                            localFile.setLastModified(System.currentTimeMillis());
 
                             ok = true;
                         } catch (IOException | RuntimeException ex) {

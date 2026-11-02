@@ -484,6 +484,15 @@ public class AndroidLauncher extends FragmentActivity implements AndroidFragment
 	}
 
 	@Override
+	protected void onPause() {
+		// No position searched for while the app is not in front (#118).
+		if (getNativeScreenCaller() instanceof com.peaknav.compatibility.NativeScreenCallerAndroid) {
+			((com.peaknav.compatibility.NativeScreenCallerAndroid) getNativeScreenCaller()).cancelLocationRequestOnPause();
+		}
+		super.onPause();
+	}
+
+	@Override
 	protected void onDestroy() {
 		super.onDestroy();
 	}
