@@ -59,7 +59,7 @@ public class OptionPane {
     /** The languages to choose from: one column that scrolls, whatever the screen's shape. */
     private Table selectLanguage;
     private Table selectStorage;
-    private ImageTextButtonOptionPane buttonArchives, buttonImagery, buttonAllData;
+    private ImageTextButtonOptionPane buttonArchives, buttonImagery, buttonAreas, buttonAllData;
     private com.badlogic.gdx.scenes.scene2d.ui.ScrollPane languageScroll;
     private Cell<com.badlogic.gdx.scenes.scene2d.ui.ScrollPane> languageScrollCell;
     private Table languageList;
@@ -1484,7 +1484,7 @@ public class OptionPane {
                 data -> data.deleteImagery(), false));
         buttons.add(buttonImagery);
 
-        ImageTextButtonOptionPane buttonAreas = getC().widgetGetter.getImageTextButton(
+        buttonAreas = getC().widgetGetter.getImageTextButton(
                 "icons/icon_map.png", s("Storage_areas"), false);
         buttonAreas.addClickListener(() -> {
             hide();
@@ -1523,11 +1523,14 @@ public class OptionPane {
         // counts dots until its own size is known, and shows it as soon as it is.
         measuring(buttonArchives, "Storage_archives");
         measuring(buttonImagery, "Storage_imagery");
+        measuring(buttonAreas, "Storage_areas");
         measuring(buttonAllData, "Storage_all");
         getC().submitExecutorGeneric(() -> {
             com.peaknav.database.DownloadedData data = com.peaknav.database.DownloadedData.ofTheApp();
             measured(generation, buttonArchives, "Storage_archives", data.archivesBytes());
             measured(generation, buttonImagery, "Storage_imagery", data.imageryBytes());
+            // How many, not how much (#159): together they hold what "All map data" shows.
+            measured(generation, buttonAreas, "Storage_areas", Integer.toString(data.areaCount()));
             measured(generation, buttonAllData, "Storage_all", data.mapDataBytes());
         });
     }
@@ -1554,7 +1557,12 @@ public class OptionPane {
     /** One size known: the dots stop and the size takes their place. Any thread. */
     private void measured(final int generation, final ImageTextButtonOptionPane button,
                           final String key, final long bytes) {
-        final String size = com.peaknav.database.DownloadedData.readable(bytes);
+        measured(generation, button, key, com.peaknav.database.DownloadedData.readable(bytes));
+    }
+
+    /** One figure known, a size or a count. Any thread. */
+    private void measured(final int generation, final ImageTextButtonOptionPane button,
+                          final String key, final String size) {
         Gdx.app.postRunnable(() -> {
             if (generation != storageMeasure) {
                 return;   // a newer count is running, with its own dots

@@ -193,6 +193,20 @@ public final class DownloadedData {
         return CheckMissingData.getTileAtZoomLevel(latitude, longitude, BLOCK_ZOOM);
     }
 
+    /** How many blocks are downloaded, as the records of their elevation have them. */
+    public int areaCount() {
+        if (database == null) {
+            return 0;
+        }
+        java.util.Set<Long> blocks = new java.util.HashSet<>();
+        for (Tile tile : database.getListOfDownloadedTiles(MapSqlite.LAYER_ELEV)) {
+            if (tile.zoomLevel == BLOCK_ZOOM) {
+                blocks.add(((long) tile.tileX << 32) | (tile.tileY & 0xffffffffL));
+            }
+        }
+        return blocks.size();
+    }
+
     /** Whether anything of a block is recorded as downloaded. */
     public boolean isDownloaded(Tile block) {
         if (database == null) {

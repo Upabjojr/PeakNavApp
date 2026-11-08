@@ -115,8 +115,15 @@ public final class GeonameSuggester {
         }
 
         String query = fold(queryText);
+        // Folded as the names they are compared with are (#31): "Zupò Piz" lost the bonus for
+        // every word beginning a word of "Piz Zupò", which "Zupo Piz" had. Only here - the
+        // index terms are not folded, so the query is built from the words as typed.
+        List<String> foldedTokens = new ArrayList<>(tokens.size());
+        for (String token : tokens) {
+            foldedTokens.add(fold(token));
+        }
         for (Candidate candidate : candidates) {
-            candidate.rank = matchBonus(candidate.document, query, tokens)
+            candidate.rank = matchBonus(candidate.document, query, foldedTokens)
                     + importance(candidate.document);
         }
         // A stable sort, so that within a pass places that Lucene liked equally keep the order
@@ -348,20 +355,35 @@ public final class GeonameSuggester {
         }
     }
 
-    /** The typed words, cut the way the index cut the names it holds. */
+    /**
+     * The typed words, cut the way the index cut the names it holds: without the English stop
+     * words, which the index does not hold either - except for the last word while it is still
+     * being typed (#32). "To", "An", "The" are the start of Tofana, Antelao, Thebes, and
+     * dropped, they left the list blank until the next letter. A whole one inside a name, as in
+     * "Isle of Man", is still left out.
+     */
     static List<String> analyze(String text) {
         List<String> tokens = new ArrayList<>();
         TokenStream stream = null;
         try {
-            stream = new StandardAnalyzer(Version.LUCENE_36)
+            stream = new StandardAnalyzer(Version.LUCENE_36, Collections.emptySet())
                     .tokenStream(FIELD, new StringReader(text));
             CharTermAttribute word = stream.addAttribute(CharTermAttribute.class);
             stream.reset();
+            String last = null;
             while (stream.incrementToken()) {
                 String token = word.toString();
-                if (!token.isEmpty()) {
-                    tokens.add(token);
+                if (token.isEmpty()) {
+                    continue;
                 }
+                if (last != null && !StandardAnalyzer.STOP_WORDS_SET.contains(last)) {
+                    tokens.add(last);
+                }
+                last = token;
+            }
+            if (last != null && (!StandardAnalyzer.STOP_WORDS_SET.contains(last)
+                    || !text.isEmpty() && Character.isLetterOrDigit(text.charAt(text.length() - 1)))) {
+                tokens.add(last);
             }
             stream.end();
         } catch (Throwable useWhatWasRead) {

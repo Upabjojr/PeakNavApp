@@ -93,7 +93,11 @@ class TestGeonameSuggestions {
                 "41.51000\t-115.38000\t3749\t0\tMatterhorn Peak\t",
                 "45.83240\t7.86750\t4634\t1\tMonte Rosa Massif\tDufourspitze",
                 "45.51750\t7.26770\t4061\t1\tGran Paradiso\t",
-                "46.01000\t7.78000\t3135\t0\tGornergrat\tZermatt"
+                "46.01000\t7.78000\t3135\t0\tGornergrat\tZermatt",
+                "46.52880\t12.05580\t3244\t1\tTofana di Mezzo\t",
+                "54.26450\t-4.46080\t621\t1\tSnaefell\tIsle of Man",
+                "46.37170\t9.92670\t3900\t1\tPiz Palü\t",
+                "46.37500\t9.93000\t4100\t0\tBellavista\tPiz Palü Est"
         ).getBytes(StandardCharsets.UTF_8));
         PeakIndexAppender.run(peaks.toString(), index.toString(), 1500);
 
@@ -194,6 +198,26 @@ class TestGeonameSuggestions {
         assertTrue(GeonameSuggester.suggest(null, "Matterhorn", 5).isEmpty(),
                 "typing while the index is still being unpacked must answer nothing");
         assertTrue(offered("Xyzzyx").isEmpty(), "a name nowhere in the index has no suggestions");
+    }
+
+    @Test
+    @DisplayName("a word being typed that begins like an English stop word is not dropped")
+    void aStopWordBeingTypedCounts() {
+        // "to" is a stop word, and the beginning of Tofana: the list went blank until "Tof".
+        assertEquals("Tofana di Mezzo", best("To"));
+        assertEquals("Tofana di Mezzo", best("Tofana di Mezzo"));
+        // A whole one inside a name is still left out, as the index leaves it out.
+        assertEquals("Snaefell", best("Isle of M"));
+        assertEquals("Snaefell", best("Isle of Man"));
+    }
+
+    @Test
+    @DisplayName("words typed with accents rank the place as the same words typed without")
+    void accentsDoNotCostTheWordsBonus() {
+        // Bellavista answers to "Piz Palü Est" and stands higher; it leads only if the typed
+        // "palü" fails to begin a word of the folded "piz palu".
+        assertEquals("Piz Palü", best("Palu Piz"));
+        assertEquals("Piz Palü", best("Palü Piz"));
     }
 
     @Test

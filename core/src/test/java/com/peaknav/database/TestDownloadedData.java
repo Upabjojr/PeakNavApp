@@ -163,6 +163,17 @@ class TestDownloadedData {
     }
 
     @Test
+    @DisplayName("the areas are counted by their elevation records")
+    void areaCount(@TempDir Path root, @TempDir Path cache) throws IOException {
+        Records records = twoBlocks(root);
+        DownloadedData data = new DownloadedData(root.toFile(), cache.toFile(), records);
+        assertEquals(2, data.areaCount());
+        records.downloaded("elev", 33, 22, 6);   // the same block recorded twice is one area
+        assertEquals(2, data.areaCount());
+        assertEquals(0, new DownloadedData(root.toFile(), cache.toFile(), null).areaCount());
+    }
+
+    @Test
     @DisplayName("only the archives unpacked before the cutoff go")
     void archivesOlderThan(@TempDir Path root, @TempDir Path cache) throws IOException {
         Records records = twoBlocks(root);
