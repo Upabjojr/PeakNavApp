@@ -9,8 +9,10 @@ Available for **Android**, **iOS**, **Windows**, **macOS** and **Linux**.
 <!-- GitHub's markdown sanitizer drops `style` and `class` attributes, so the badges are
      sized with the `width` attribute, which it does keep. Google's badge carries its own
      clear-space padding and Apple's does not, so the two widths differ to draw the buttons
-     themselves at the same height. -->
+     themselves at the same height. F-Droid's badge has the same size and padding as
+     Google's, so it takes the same width. -->
 [<img alt="Get it on Google Play" src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" width="200">](https://play.google.com/store/apps/details?id=com.peaknav)
+[<img alt="Get it on F-Droid" src="https://f-droid.org/badge/get-it-on.png" width="200">](https://f-droid.org/packages/com.peaknav.fdroid/)
 [<img alt="Download on the App Store" src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" width="180">](https://apps.apple.com/app/id6807140556)
 
 <!-- An <iframe> is stripped entirely by GitHub, so the video is a thumbnail that links
@@ -19,7 +21,8 @@ Available for **Android**, **iOS**, **Windows**, **macOS** and **Linux**.
 
 ## Download
 
-**Android** — [Google Play](https://play.google.com/store/apps/details?id=com.peaknav)
+**Android** — [Google Play](https://play.google.com/store/apps/details?id=com.peaknav) or
+[F-Droid](https://f-droid.org/packages/com.peaknav.fdroid/), which builds PeakNav from source.
 
 **iOS** — [App Store](https://apps.apple.com/app/id6807140556), for iPhone and iPad running
 iOS 12 or later.
