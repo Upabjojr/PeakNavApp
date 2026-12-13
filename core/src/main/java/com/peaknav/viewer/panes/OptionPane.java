@@ -4,6 +4,7 @@ import static com.peaknav.utils.PeakNavUtils.getC;
 import static com.peaknav.utils.PeakNavUtils.getNativeScreenCaller;
 import static com.peaknav.utils.PeakNavUtils.s;
 import static com.peaknav.utils.PreferencesManager.P;
+import static com.peaknav.utils.Units.formatDistanceToUnitSystem;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
@@ -33,6 +34,7 @@ import com.peaknav.contours.ContourLabels;
 import com.peaknav.roads.RoadStyle;
 import com.peaknav.ui.TextFieldsCallback;
 import com.peaknav.viewer.imgmapprovider.SatelliteImageProvider;
+import com.peaknav.viewer.pois.PeakDistanceFilter;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,7 +66,7 @@ public class OptionPane {
     private Cell<com.badlogic.gdx.scenes.scene2d.ui.ScrollPane> languageScrollCell;
     private Table languageList;
     /** The menus laid out twice, for a screen held sideways and one held upright. */
-    private OrientedMenu mainMenu, labelsMenu, roadsMenu;
+    private OrientedMenu mainMenu, labelsMenu, roadsMenu, peakDistanceMenu;
     private ImageTextButtonOptionPane buttonLanguage;
     private final List<TextButton> languageButtons = new ArrayList<>();
     private final List<String> languageCodes = new ArrayList<>();
@@ -78,6 +80,10 @@ public class OptionPane {
     private final Table selectLabels;
     /** The same submenu in one column, for a screen held upright; see createLabelsMenu. */
     private final Table selectLabelsOneColumn;
+    private final Table selectPeakDistances;
+    private final Table selectPeakDistancesOneColumn;
+    private PeakDistanceControls widePeakDistanceControls;
+    private PeakDistanceControls tallPeakDistanceControls;
     private final Table selectSky;
     private final Table selectCompass;
     /** The roads submenu, laid out in pairs for a wide screen and in one column for a tall one. */
@@ -160,6 +166,8 @@ public class OptionPane {
         selectPathsAndMarkers = createPathsAndMarkersMenu();
         selectLabels = createLabelsMenu(false);
         selectLabelsOneColumn = createLabelsMenu(true);
+        selectPeakDistances = createPeakDistanceMenu(false);
+        selectPeakDistancesOneColumn = createPeakDistanceMenu(true);
         selectSky = createSkyMenu();
         selectCompass = createCompassMenu();
         selectRoads = createRoadsMenu(false);
@@ -180,6 +188,8 @@ public class OptionPane {
 
         mainMenu = new OrientedMenu(table, tableOneColumn, this::updateCheckingStates);
         labelsMenu = new OrientedMenu(selectLabels, selectLabelsOneColumn, this::updateCheckingStates);
+        peakDistanceMenu = new OrientedMenu(selectPeakDistances, selectPeakDistancesOneColumn,
+                this::updatePeakDistanceControls);
         roadsMenu = new OrientedMenu(selectRoads, selectRoadsOneColumn, () -> {
             for (Runnable refresher : roadMenuRefreshers) {
                 refresher.run();
@@ -194,6 +204,7 @@ public class OptionPane {
     public void onResize() {
         mainMenu.fit();
         labelsMenu.fit();
+        peakDistanceMenu.fit();
         roadsMenu.fit();
         if (selectLanguage.isVisible()) {
             fitLanguageList();
@@ -319,7 +330,8 @@ public class OptionPane {
         return new Table[]{table, tableOneColumn, getSelectBoxSatelliteSource(), getSelectBoxDownloadSource(),
                 getSelectBoxUnits(), getSelectInfoOpts(), getSelectLanguage(), getSelectStorage(), getSelectGpx(), getSelectPathsAndMarkers(),
                 getSelectMarkers(), getSelectLabels(), getSelectLabelsOneColumn(), getSelectSky(), getSelectCompass(), getSelectRoads(),
-                getSelectRoadsOneColumn(), getSelectRoadsGroup(), getSelectPistes(), getSelectContours()};
+                getSelectRoadsOneColumn(), getSelectRoadsGroup(), getSelectPistes(), getSelectContours(),
+                selectPeakDistances, selectPeakDistancesOneColumn};
     }
 
     /** Whether the options menu, or any of its submenus, is on screen. */
@@ -327,7 +339,8 @@ public class OptionPane {
         Table[] menus = {table, tableOneColumn, getSelectBoxSatelliteSource(), getSelectBoxDownloadSource(),
                 getSelectBoxUnits(), getSelectInfoOpts(), getSelectLanguage(), getSelectStorage(), getSelectGpx(), getSelectPathsAndMarkers(),
                 getSelectMarkers(), getSelectLabels(), getSelectLabelsOneColumn(), getSelectSky(), getSelectCompass(), getSelectRoads(),
-                getSelectRoadsOneColumn(), getSelectRoadsGroup(), getSelectPistes(), getSelectContours()};
+                getSelectRoadsOneColumn(), getSelectRoadsGroup(), getSelectPistes(), getSelectContours(),
+                selectPeakDistances, selectPeakDistancesOneColumn};
         for (Table menu : menus) {
             if (menu != null && menu.isVisible()) {
                 return true;
@@ -657,6 +670,11 @@ public class OptionPane {
                 changer.execute(() -> P.setPeakVisible(checkBoxShowPeaks.isChecked())));
         buttons.add(checkBoxShowPeaks);
 
+        ImageTextButtonOptionPane buttonPeakDistance = getC().widgetGetter.getImageTextButton(
+                "icons/icon_checkbox_peak_names.png", s("Peak_distance_filter"), false);
+        buttonPeakDistance.addClickListener(this::openPeakDistanceMenu);
+        buttons.add(buttonPeakDistance);
+
         ImageTextButtonOptionPane checkBoxShowPlaces = getC().widgetGetter.getImageTextButton(
                 "icons/icon_checkbox_place_names.png", s("Place_names"), true);
         addCheckingStateProperty(checkBoxShowPlaces, () -> P.isVisiblePlaceNames());
@@ -732,6 +750,149 @@ public class OptionPane {
         addButtonsToTable(table, buttons, oneColumn, buttonWidth);
         table.setVisible(false);
         return table;
+    }
+
+    private Table createPeakDistanceMenu(boolean oneColumn) {
+        Table table = new Table();
+        table.center();
+        table.setFillParent(true);
+        PeakDistanceControls controls = new PeakDistanceControls();
+        if (oneColumn) {
+            tallPeakDistanceControls = controls;
+        } else {
+            widePeakDistanceControls = controls;
+        }
+
+        ImageTextButtonOptionPane checkBoxEnabled = getC().widgetGetter.getImageTextButton(
+                "icons/icon_checkbox_peak_names.png", s("Peak_distance_enabled"), true);
+        addCheckingStateProperty(checkBoxEnabled, () -> P.isPeakDistanceFilterEnabled());
+        checkBoxEnabled.addClickListener(() -> {
+            boolean enabled = checkBoxEnabled.isChecked();
+            changer.execute(() -> {
+                P.setPeakDistanceFilterEnabled(enabled);
+                getC().dataRetrieveThreadManager.triggerUpdateVisibilityPositionChanged();
+            });
+        });
+
+        Table minSlider = peakDistanceSlider(oneColumn, true, controls);
+        Table maxSlider = peakDistanceSlider(oneColumn, false, controls);
+
+        ImageTextButtonOptionPane back = getC().widgetGetter.getImageTextButton(
+                "icons/icon_back.png", s("Back"), false);
+        back.addClickListener(() -> {
+            table.setVisible(false);
+            labelsMenu.show();
+        });
+
+        if (oneColumn) {
+            table.add(checkBoxEnabled).width(buttonWidth).height(height).padBottom(padHeight).row();
+            table.add(minSlider).width(buttonWidth).height(1.3f * height).padBottom(padHeight).row();
+            table.add(maxSlider).width(buttonWidth).height(1.3f * height).padBottom(padHeight).row();
+            table.add(back).width(buttonWidth).height(height).padBottom(padHeight);
+        } else {
+            addSingle(table, checkBoxEnabled);
+            table.add(minSlider).width(buttonWidth).height(1.3f * height).padBottom(padHeight)
+                    .padRight(0.2f * roundButtonSize);
+            table.add(maxSlider).width(buttonWidth).height(1.3f * height).padBottom(padHeight).row();
+            addSingle(table, back);
+        }
+        table.setVisible(false);
+        return table;
+    }
+
+    private Table peakDistanceSlider(boolean oneColumn, boolean minimum, PeakDistanceControls controls) {
+        Table cell = new Table();
+        cell.setBackground(getC().widgetTextures.getUniformDrawable(Color.WHITE));
+        Label caption = new MarqueeLabel("", new Label.LabelStyle(
+                getC().styleSingleton.getBitmapFontSmall(), Color.BLACK));
+        final Slider slider = new Slider(0, PeakDistanceFilter.MAX_DISTANCE_METERS, 5_000,
+                false, menuSliderStyle(oneColumn ? 0.8f * height : 0.5f * height));
+        slider.setValue(minimum ? P.getPeakDistanceMinMeters() : P.getPeakDistanceMaxMeters());
+        slider.addListener(new ChangeListener() {
+            @Override
+            public void changed(ChangeEvent event, Actor actor) {
+                if (controls.updating) {
+                    return;
+                }
+                controls.updating = true;
+                try {
+                    if (minimum && slider.getValue() > controls.maxSlider.getValue()) {
+                        controls.maxSlider.setValue(slider.getValue());
+                    } else if (!minimum && slider.getValue() < controls.minSlider.getValue()) {
+                        controls.minSlider.setValue(slider.getValue());
+                    }
+                    updatePeakDistanceCaptions(controls);
+                    if (!slider.isDragging()) {
+                        int minMeters = Math.round(controls.minSlider.getValue());
+                        int maxMeters = Math.round(controls.maxSlider.getValue());
+                        changer.execute(() -> {
+                            P.setPeakDistanceRangeMeters(minMeters, maxMeters);
+                            getC().dataRetrieveThreadManager.triggerUpdateVisibilityPositionChanged();
+                        });
+                    }
+                } finally {
+                    controls.updating = false;
+                }
+            }
+        });
+        if (minimum) {
+            controls.minSlider = slider;
+            controls.minCaption = caption;
+        } else {
+            controls.maxSlider = slider;
+            controls.maxCaption = caption;
+        }
+
+        cell.add(caption).left().fillX().padLeft(0.3f * widgetUnitStep)
+                .padRight(0.3f * widgetUnitStep).row();
+        cell.add(slider).expandX().fillX().height(oneColumn ? 0.8f * height : 0.5f * height)
+                .padLeft(0.3f * widgetUnitStep).padRight(0.3f * widgetUnitStep);
+        cell.setHeight(oneColumn ? 1.3f * height : 1.1f * height);
+        updatePeakDistanceCaptions(controls);
+        return cell;
+    }
+
+    private void openPeakDistanceMenu() {
+        updateCheckingStates();
+        updatePeakDistanceControls();
+        peakDistanceMenu.show();
+        selectLabels.setVisible(false);
+        selectLabelsOneColumn.setVisible(false);
+    }
+
+    private void updatePeakDistanceControls() {
+        for (PeakDistanceControls controls : new PeakDistanceControls[]{
+                widePeakDistanceControls, tallPeakDistanceControls}) {
+            if (controls != null && controls.minSlider != null && controls.maxSlider != null) {
+                controls.updating = true;
+                try {
+                    controls.minSlider.setValue(P.getPeakDistanceMinMeters());
+                    controls.maxSlider.setValue(P.getPeakDistanceMaxMeters());
+                    updatePeakDistanceCaptions(controls);
+                } finally {
+                    controls.updating = false;
+                }
+            }
+        }
+    }
+
+    private void updatePeakDistanceCaptions(PeakDistanceControls controls) {
+        if (controls.minCaption == null || controls.maxCaption == null
+                || controls.minSlider == null || controls.maxSlider == null) {
+            return;
+        }
+        controls.minCaption.setText(s("Peak_distance_min") + ": "
+                + formatDistanceToUnitSystem(controls.minSlider.getValue(), 0));
+        controls.maxCaption.setText(s("Peak_distance_max") + ": "
+                + formatDistanceToUnitSystem(controls.maxSlider.getValue(), 0));
+    }
+
+    private static final class PeakDistanceControls {
+        Slider minSlider;
+        Slider maxSlider;
+        Label minCaption;
+        Label maxCaption;
+        boolean updating;
     }
 
     /** Label for the sky-mode cycle button: 0 = local time, 1 = day, 2 = night (see PreferencesManager). */
@@ -2429,6 +2590,8 @@ public class OptionPane {
         selectMarkers.setVisible(false);
         selectLabels.setVisible(false);
         selectLabelsOneColumn.setVisible(false);
+        selectPeakDistances.setVisible(false);
+        selectPeakDistancesOneColumn.setVisible(false);
         selectSky.setVisible(false);
         selectCompass.setVisible(false);
         selectRoads.setVisible(false);
@@ -2455,6 +2618,8 @@ public class OptionPane {
         selectMarkers.setVisible(false);
         selectLabels.setVisible(false);
         selectLabelsOneColumn.setVisible(false);
+        selectPeakDistances.setVisible(false);
+        selectPeakDistancesOneColumn.setVisible(false);
         selectSky.setVisible(false);
         selectCompass.setVisible(false);
         selectRoads.setVisible(false);

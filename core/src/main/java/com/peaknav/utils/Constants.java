@@ -10,6 +10,9 @@ public interface Constants {
         String FIRST_TIME_APP_RUN = "firstTimeAppRun";
 
         String VIEWER_SHOW_PEAKS = "viewerShowPeaks";
+        String VIEWER_PEAK_DISTANCE_FILTER_ENABLED = "viewerPeakDistanceFilterEnabled";
+        String VIEWER_PEAK_DISTANCE_MIN_METERS = "viewerPeakDistanceMinMeters";
+        String VIEWER_PEAK_DISTANCE_MAX_METERS = "viewerPeakDistanceMaxMeters";
         String VIEWER_SHOW_PLACE_NAMES = "viewerShowPlaceNames";
         String VIEWER_SHOW_ALPINE_HUTS = "viewerShowAlpineHuts";
         String VIEWER_SHOW_ISLANDS = "viewerShowIslands";

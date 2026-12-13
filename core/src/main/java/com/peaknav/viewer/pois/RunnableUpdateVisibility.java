@@ -21,6 +21,7 @@ import com.peaknav.viewer.controller.MapController;
 import com.peaknav.viewer.labels.DrawLabelCategory;
 import com.peaknav.viewer.labels.LabelOverlapIndex;
 import com.peaknav.viewer.labels.PoiObject;
+import com.peaknav.geo.LatLong;
 import com.peaknav.viewer.screens.MapViewerScreen;
 
 public class RunnableUpdateVisibility extends StoppableRunnable {
@@ -212,7 +213,20 @@ public class RunnableUpdateVisibility extends StoppableRunnable {
         newVisiblePeaks.clear();
         newVisiblePois.clear();
 
+        boolean filterPeaksByDistance = com.peaknav.utils.PreferencesManager.P
+                .isPeakDistanceFilterEnabled();
+        LatLong observer = filterPeaksByDistance
+                ? new LatLong(C.L.getCurrentLatitude(), C.L.getCurrentLongitude())
+                : null;
+        int minPeakDistanceMeters = com.peaknav.utils.PreferencesManager.P.getPeakDistanceMinMeters();
+        int maxPeakDistanceMeters = com.peaknav.utils.PreferencesManager.P.getPeakDistanceMaxMeters();
+
         C.O.iterateOverAllLists(poiObject -> {
+            if (filterPeaksByDistance && poiObject.drawLabelCategory == DrawLabelCategory.PEAK
+                    && !PeakDistanceFilter.includes(observer, poiObject.lat, poiObject.lon,
+                            minPeakDistanceMeters, maxPeakDistanceMeters)) {
+                return;
+            }
             // A place whose height is not known yet has no position to label.
             if (!poiObject.resolveElevation())
                 return;

@@ -45,6 +45,9 @@ import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_CITIES;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_MOUNTAIN_RANGES;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_LAKES;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_PEAKS;
+import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_PEAK_DISTANCE_FILTER_ENABLED;
+import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_PEAK_DISTANCE_MIN_METERS;
+import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_PEAK_DISTANCE_MAX_METERS;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_PISTES;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_PISTE_LABELS;
 import static com.peaknav.utils.Constants.PREFERENCES.VIEWER_SHOW_LIFTS;
@@ -63,6 +66,7 @@ import com.badlogic.gdx.graphics.Camera;
 import com.badlogic.gdx.math.Vector3;
 import com.peaknav.config.JsonConfigStore;
 import com.peaknav.roads.RoadStyle;
+import com.peaknav.viewer.pois.PeakDistanceFilter;
 import com.peaknav.viewer.imgmapprovider.SatelliteImageProvider;
 import com.peaknav.viewer.imgmapprovider.SatelliteProviderRegistry;
 import com.peaknav.viewer.render_tiles.PixmapLayerName;
@@ -82,6 +86,9 @@ public class PreferencesManager {
     private boolean liftLabelsVisible;
     private boolean labelsVisible;
     private boolean peakVisible;
+    private boolean peakDistanceFilterEnabled;
+    private int peakDistanceMinMeters;
+    private int peakDistanceMaxMeters;
     private boolean visiblePlaceNames;
     private boolean visibleAlpineHuts;
     private boolean visibleIslands;
@@ -245,6 +252,15 @@ public class PreferencesManager {
         firstTimeAppRun = preferences.getBoolean(FIRST_TIME_APP_RUN, true);
 
         peakVisible = preferences.getBoolean(VIEWER_SHOW_PEAKS, true);
+        peakDistanceFilterEnabled = preferences.getBoolean(VIEWER_PEAK_DISTANCE_FILTER_ENABLED, false);
+        peakDistanceMinMeters = clampPeakDistance(
+                preferences.getInteger(VIEWER_PEAK_DISTANCE_MIN_METERS,
+                        PeakDistanceFilter.DEFAULT_MIN_DISTANCE_METERS),
+                0, PeakDistanceFilter.MAX_DISTANCE_METERS);
+        peakDistanceMaxMeters = clampPeakDistance(
+                preferences.getInteger(VIEWER_PEAK_DISTANCE_MAX_METERS,
+                        PeakDistanceFilter.DEFAULT_MAX_DISTANCE_METERS),
+                peakDistanceMinMeters, PeakDistanceFilter.MAX_DISTANCE_METERS);
         visiblePlaceNames = preferences.getBoolean(VIEWER_SHOW_PLACE_NAMES, true);
         visibleAlpineHuts = preferences.getBoolean(VIEWER_SHOW_ALPINE_HUTS, true);
         visibleIslands = preferences.getBoolean(VIEWER_SHOW_ISLANDS, true);
@@ -435,6 +451,41 @@ public class PreferencesManager {
     public void setPeakVisible(boolean visible) {
         peakVisible = visible;
         preferences.putBoolean(VIEWER_SHOW_PEAKS, visible);
+        preferences.flush();
+    }
+
+    private static int clampPeakDistance(int distance, int min, int max) {
+        return Math.max(min, Math.min(max, distance));
+    }
+
+    public boolean isPeakDistanceFilterEnabled() {
+        return peakDistanceFilterEnabled;
+    }
+
+    public void setPeakDistanceFilterEnabled(boolean enabled) {
+        peakDistanceFilterEnabled = enabled;
+        preferences.putBoolean(VIEWER_PEAK_DISTANCE_FILTER_ENABLED, enabled);
+        preferences.flush();
+    }
+
+    public int getPeakDistanceMinMeters() {
+        return peakDistanceMinMeters;
+    }
+
+    public int getPeakDistanceMaxMeters() {
+        return peakDistanceMaxMeters;
+    }
+
+    public void setPeakDistanceRangeMeters(int minMeters, int maxMeters) {
+        if (minMeters < 0 || maxMeters < minMeters
+                || maxMeters > PeakDistanceFilter.MAX_DISTANCE_METERS) {
+            throw new IllegalArgumentException("Invalid peak distance range: "
+                    + minMeters + "-" + maxMeters + " m");
+        }
+        peakDistanceMinMeters = minMeters;
+        peakDistanceMaxMeters = maxMeters;
+        preferences.putInteger(VIEWER_PEAK_DISTANCE_MIN_METERS, minMeters);
+        preferences.putInteger(VIEWER_PEAK_DISTANCE_MAX_METERS, maxMeters);
         preferences.flush();
     }
 
