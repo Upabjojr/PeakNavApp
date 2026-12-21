@@ -16,6 +16,7 @@ import com.badlogic.gdx.scenes.scene2d.ui.Widget;
 import com.badlogic.gdx.scenes.scene2d.utils.ActorGestureListener;
 import com.badlogic.gdx.scenes.scene2d.utils.Drawable;
 import com.badlogic.gdx.utils.Disposable;
+import com.badlogic.gdx.utils.TimeUtils;
 import com.peaknav.geo.BoundingBox;
 import com.peaknav.geo.Tile;
 import com.peaknav.viewer.imgmapprovider.SatelliteImageProvider;
@@ -194,6 +195,19 @@ public class SlippyMap extends Widget implements Disposable {
     private final List<Shading> shadings = new ArrayList<>();
     private Double markerLat, markerLon;
     private TapListener tapListener;
+    /**
+     * A single tap waits this long for a second one before it picks a point. libGDX reports the
+     * first tap of a double tap as a single tap before the double tap itself, and that tap moved
+     * the chosen point, closed the keyboard and the list and overwrote the search text, all for
+     * a gesture meant only to zoom (#86). The same interval is the gesture detector's limit for
+     * counting a second tap, and Android's own double-tap timeout.
+     */
+    private static final float DOUBLE_TAP_INTERVAL = 0.3f;
+    private boolean tapPending;
+    private double pendingTapLat, pendingTapLon;
+    /** When the pending tap is answered, in {@link TimeUtils#nanoTime()}: wall time, as stage
+     * deltas are capped at 1/30 s and would stretch the wait when the frame rate is low. */
+    private long pendingTapDueNanos;
     private final GlyphLayout attributionLayout = new GlyphLayout();
 
     private float zoomAtPinchStart;
@@ -212,7 +226,7 @@ public class SlippyMap extends Widget implements Disposable {
         this.attributionFont = attributionFont;
         setTouchable(Touchable.enabled);
 
-        addListener(new ActorGestureListener() {
+        ActorGestureListener gestures = new ActorGestureListener() {
             @Override
             public void touchDown(InputEvent event, float x, float y, int pointer, int button) {
                 if (pointer == 1) {
@@ -240,9 +254,12 @@ public class SlippyMap extends Widget implements Disposable {
             @Override
             public void tap(InputEvent event, float x, float y, int count, int button) {
                 if (count >= 2) {
+                    // The first tap of this double tap is still waiting: it is dropped.
+                    tapPending = false;
                     setZoomAround(zoom + 1, x, y);
                     return;
                 }
+                tapPending = false;
                 if (tapListener != null) {
                     double mx = centerX + (x - getWidth() / 2) / worldSize();
                     double my = centerY - (y - getHeight() / 2) / worldSize();
@@ -252,10 +269,16 @@ public class SlippyMap extends Widget implements Disposable {
                     if (my < 0 || my > 1) {
                         return;
                     }
-                    tapListener.tapped(latitudeOf(my), longitudeOf(wrap(mx)));
+                    // Where the tap landed, taken now: the map may be dragged before it is answered.
+                    pendingTapLat = latitudeOf(my);
+                    pendingTapLon = longitudeOf(wrap(mx));
+                    pendingTapDueNanos = TimeUtils.nanoTime() + (long) (DOUBLE_TAP_INTERVAL * 1e9);
+                    tapPending = true;
                 }
             }
-        });
+        };
+        gestures.getGestureDetector().setTapCountInterval(DOUBLE_TAP_INTERVAL);
+        addListener(gestures);
 
         // The mouse wheel, on the desktop. Scroll events go to the stage's scroll focus, which
         // nothing gives the map unless the pointer entering it does.
@@ -291,6 +314,23 @@ public class SlippyMap extends Widget implements Disposable {
 
     public void setTapListener(TapListener tapListener) {
         this.tapListener = tapListener;
+    }
+
+    @Override
+    public void act(float delta) {
+        super.act(delta);
+        if (!tapPending) {
+            return;
+        }
+        if (TimeUtils.nanoTime() < pendingTapDueNanos) {
+            // Frames may be drawn only on request while the map is idle; the tap needs one more.
+            Gdx.graphics.requestRendering();
+            return;
+        }
+        tapPending = false;
+        if (tapListener != null) {
+            tapListener.tapped(pendingTapLat, pendingTapLon);
+        }
     }
 
     public void setZoomRange(float min, float max) {
