@@ -521,6 +521,9 @@ public class PeakNavDownloadManager {
                         // dropped like any failure, and the queue forgot what it still owed.
                         boolean pending = false;
                         boolean okDownload = false;
+                        // Fetched by this download, rather than kept from an earlier one: see
+                        // the unpacking below.
+                        boolean fetchedNow = false;
                         File localFile = null;
                         try {
                             if (cancelled()) {
@@ -564,6 +567,7 @@ public class PeakNavDownloadManager {
 
                                 try {
                                     downloadFromProviders(target.candidateUrls, localFile);
+                                    fetchedNow = true;
                                 } catch (java.io.FileNotFoundException notOnServer) {
                                     // Not a failure: there is no such archive - a tile of sea,
                                     // or of land with nothing of this layer on it. Recorded as
@@ -586,8 +590,27 @@ public class PeakNavDownloadManager {
 
                             okDownload = true;
 
+                            // An archive kept from an earlier download is the one the files on
+                            // disk came from: asked for again - an area overlapping one already
+                            // downloaded re-queues its tiles, the four elevation archives of
+                            // zoom 6 among them - it rewrote every file it holds, all intact
+                            // (#110). Now the files written since it was last unpacked, at their
+                            // size, are left as they are; a missing or cut file is still written
+                            // again, which is why a tile asked for again is unpacked at all
+                            // (DownloadRequeueTest). One fetched now may be a newer edition of
+                            // the data, of the same sizes: unpacked whole.
+                            long keepWrittenSince = REWRITE_ALL;
+                            if (!fetchedNow && localFile.lastModified() > 0) {
+                                keepWrittenSince = localFile.lastModified();
+                            }
+                            // Stamped before unpacking, so that the stamp is no later than any
+                            // file this unpacking writes. A phone also keeps the archive for a
+                            // while from now, not from when it was fetched
+                            // (MissingDataDownloader.deleteOldArchives).
+                            localFile.setLastModified(System.currentTimeMillis());
+
                             try {
-                                unpackTarGz(localFile, unpackRootFor(target.queuedTile));
+                                unpackTarGz(localFile, unpackRootFor(target.queuedTile), keepWrittenSince);
                             } catch (WriteFailed cannotWrite) {
                                 // The device, not the archive: a full disk or a folder that
                                 // cannot be written. Taken for a corrupt archive, the good one
@@ -610,11 +633,9 @@ public class PeakNavDownloadManager {
                                         + "; refetching once: " + corrupt);
                                 localFile.delete();
                                 downloadFromProviders(target.candidateUrls, localFile);
+                                localFile.setLastModified(System.currentTimeMillis());
                                 unpackTarGz(localFile, unpackRootFor(target.queuedTile));
                             }
-                            // A phone keeps it for a while from now, not from when it was fetched
-                            // (MissingDataDownloader.deleteOldArchives).
-                            localFile.setLastModified(System.currentTimeMillis());
 
                             ok = true;
                         } catch (IOException | RuntimeException ex) {
@@ -696,7 +717,22 @@ public class PeakNavDownloadManager {
         }
     }
 
+    /** For {@link #unpackTarGz(File, File, long)}: every entry is written, none kept. */
+    static final long REWRITE_ALL = Long.MAX_VALUE;
+
     public static void unpackTarGz(File inputFile, File outputDir) throws IOException {
+        unpackTarGz(inputFile, outputDir, REWRITE_ALL);
+    }
+
+    /**
+     * Unpacks an archive, leaving in place each file already there at its entry's size and
+     * last written no earlier than {@code keepWrittenSince} (milliseconds, as
+     * {@link File#lastModified()}): written, that is, by an earlier unpacking of this same
+     * archive. The entry is still read, so a damaged archive is refused as before; the
+     * file kept is stamped now, to count as written by this unpacking the next time.
+     * {@link #REWRITE_ALL} writes every entry.
+     */
+    public static void unpackTarGz(File inputFile, File outputDir, long keepWrittenSince) throws IOException {
         if (!outputDir.exists()) {
             outputDir.mkdirs();
         }
@@ -705,7 +741,7 @@ public class PeakNavDownloadManager {
         // Bulk downloads unpack hundreds of archives; an unclosed descriptor per archive was
         // survivable where finalizers ran promptly, and is not on iOS's fd limit.
         try (TarReader tarInput = openTar(inputFile)) {
-            unpackEntries(tarInput, outputDir);
+            unpackEntries(tarInput, outputDir, keepWrittenSince);
         }
     }
 
@@ -771,7 +807,7 @@ public class PeakNavDownloadManager {
         return target;
     }
 
-    private static void unpackEntries(TarReader tarInput, File outputDir) throws IOException {
+    private static void unpackEntries(TarReader tarInput, File outputDir, long keepWrittenSince) throws IOException {
         TarReader.Entry entry;
         int entries = 0;
         while ((entry = tarInput.next()) != null) {
@@ -782,6 +818,17 @@ public class PeakNavDownloadManager {
                 if (!outputFile.exists() && !outputFile.mkdirs()) {
                     throw new WriteFailed("Failed to create directory " + outputFile, null);
                 }
+            } else if (keepWrittenSince != REWRITE_ALL && outputFile.isFile()
+                    && outputFile.length() == entry.getSize()
+                    && outputFile.lastModified() >= keepWrittenSince) {
+                // Intact from the last unpacking of this archive. Its bytes are still read, not
+                // skipped: a plain .tar's file stream skips past its own end without a word, and
+                // a cut archive must throw here as it does when the entry is written.
+                byte[] buffer = new byte[8192];
+                while (tarInput.read(buffer, 0, buffer.length) != -1) {
+                    // read through
+                }
+                outputFile.setLastModified(System.currentTimeMillis());
             } else {
                 File parent = outputFile.getParentFile();
                 if (!parent.exists() && !parent.mkdirs()) {

@@ -26,7 +26,9 @@ public abstract class MapSqlite {
     // protected final static String ;
 
     protected final static String
-    // TODO: maybe this should be INSERT ON CONFLICT IGNORE?
+    // REPLACE, not IGNORE: asking for a tile again makes it pending again, so that a download
+    // can heal files gone missing (DownloadRequeueTest). What that costs an archive still on
+    // disk is kept small in PeakNavDownloadManager.unpackTarGz (#110).
             sqlInsertIntoDownloadQueue = "INSERT OR REPLACE INTO download_queue (tile_x, tile_y, tile_z, layer_type) VALUES (?, ?, ?, ?)";
 
     protected final static String
