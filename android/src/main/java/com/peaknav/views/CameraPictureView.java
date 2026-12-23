@@ -179,6 +179,23 @@ public class CameraPictureView extends Fragment {
     /** The main thread's: every camera callback runs there, so none of this needs a lock. */
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    /**
+     * Opening and closing the camera, off the main thread and in order.
+     *
+     * <p>Closing is a synchronous call into the phone's camera service, and on some phones it
+     * takes seconds: a 1.3.3 user's phone was reported as not responding with the main thread
+     * inside {@code Camera.release()} as the screen was taken down, and {@code
+     * CameraDevice.close()} makes the same kind of call. Opens go through the same thread so
+     * that leaving the screen and coming straight back waits for the close to finish, instead
+     * of finding the camera still held.
+     */
+    private static final java.util.concurrent.ExecutorService CAMERA_IO =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "camera-io");
+                t.setDaemon(true);
+                return t;
+            });
+
     private CameraManager cameraManager;
     private String cameraId;
     private int sensorOrientation = 90;
@@ -463,48 +480,55 @@ public class CameraPictureView extends Fragment {
             return;
         }
         opening = true;
-        try {
-            cameraManager.openCamera(cameraId, new CameraDevice.StateCallback() {
-                @Override
-                public void onOpened(@NonNull CameraDevice device) {
-                    opening = false;
-                    if (finished || surfaceView == null || !surfaceView.getHolder().getSurface().isValid()) {
-                        // Left while the camera was still opening.
-                        device.close();
-                        return;
-                    }
-                    cameraDevice = device;
-                    startSession();
+        final CameraDevice.StateCallback callback = new CameraDevice.StateCallback() {
+            @Override
+            public void onOpened(@NonNull CameraDevice device) {
+                opening = false;
+                if (finished || surfaceView == null || !surfaceView.getHolder().getSurface().isValid()) {
+                    // Left while the camera was still opening.
+                    closeInBackground(null, device, null);
+                    return;
                 }
+                cameraDevice = device;
+                startSession();
+            }
 
-                @Override
-                public void onDisconnected(@NonNull CameraDevice device) {
-                    // Taken by another app, or by the phone's own camera coming forward.
-                    opening = false;
-                    device.close();
-                    if (cameraDevice == device) {
-                        cameraDevice = null;
-                    }
-                    cameraUnavailable();
-                }
+            @Override
+            public void onDisconnected(@NonNull CameraDevice device) {
+                // Taken by another app, or by the phone's own camera coming forward.
+                lost(device);
+            }
 
-                @Override
-                public void onError(@NonNull CameraDevice device, int error) {
-                    opening = false;
-                    device.close();
-                    if (cameraDevice == device) {
-                        cameraDevice = null;
-                    }
-                    cameraUnavailable();
+            @Override
+            public void onError(@NonNull CameraDevice device, int error) {
+                lost(device);
+            }
+
+            private void lost(CameraDevice device) {
+                opening = false;
+                if (cameraDevice == device) {
+                    closeCamera();
+                } else {
+                    closeInBackground(null, device, null);
                 }
-            }, handler);
-        } catch (CameraAccessException | RuntimeException e) {
-            // Held by another app (a video call in a window), switched off by the device's
-            // policy, or the permission withdrawn while the screen was up.
-            e.printStackTrace();
-            opening = false;
-            cameraUnavailable();
-        }
+                cameraUnavailable();
+            }
+        };
+        final CameraManager manager = cameraManager;
+        final String id = cameraId;
+        CAMERA_IO.execute(() -> {
+            try {
+                manager.openCamera(id, callback, handler);
+            } catch (CameraAccessException | RuntimeException e) {
+                // Held by another app (a video call in a window), switched off by the device's
+                // policy, or the permission withdrawn while the screen was up.
+                e.printStackTrace();
+                handler.post(() -> {
+                    opening = false;
+                    cameraUnavailable();
+                });
+            }
+        });
     }
 
     private void startSession() {
@@ -628,6 +652,10 @@ public class CameraPictureView extends Fragment {
 
     /** The photo has arrived, as a JPEG. */
     private void onPhoto(ImageReader reader) {
+        if (reader != imageReader) {
+            // The screen was taken down and the reader handed to CAMERA_IO to close.
+            return;
+        }
         final byte[] data;
         try (Image image = reader.acquireNextImage()) {
             if (image == null) {
@@ -665,26 +693,44 @@ public class CameraPictureView extends Fragment {
     private void closeCamera() {
         awaitingFocus = false;
         handler.removeCallbacksAndMessages(null);
-        if (session != null) {
-            try {
-                session.close();
-            } catch (RuntimeException ignored) {
-                // already gone with its camera
+        CameraCaptureSession closingSession = session;
+        CameraDevice closingDevice = cameraDevice;
+        ImageReader closingReader = imageReader;
+        session = null;
+        cameraDevice = null;
+        imageReader = null;
+        closeInBackground(closingSession, closingDevice, closingReader);
+    }
+
+    /**
+     * Closes on {@link #CAMERA_IO}, in the order the camera needs: the session, then the device,
+     * then the reader whose surface they were writing to. Any of them may be null.
+     */
+    private static void closeInBackground(final CameraCaptureSession closingSession,
+                                          final CameraDevice closingDevice,
+                                          final ImageReader closingReader) {
+        if (closingSession == null && closingDevice == null && closingReader == null) {
+            return;
+        }
+        CAMERA_IO.execute(() -> {
+            if (closingSession != null) {
+                try {
+                    closingSession.close();
+                } catch (RuntimeException ignored) {
+                    // already gone with its camera
+                }
             }
-            session = null;
-        }
-        if (cameraDevice != null) {
-            try {
-                cameraDevice.close();
-            } catch (RuntimeException ignored) {
-                // already gone
+            if (closingDevice != null) {
+                try {
+                    closingDevice.close();
+                } catch (RuntimeException ignored) {
+                    // already gone
+                }
             }
-            cameraDevice = null;
-        }
-        if (imageReader != null) {
-            imageReader.close();
-            imageReader = null;
-        }
+            if (closingReader != null) {
+                closingReader.close();
+            }
+        });
     }
 
     /** No camera, or not any more: said, and back to the map. */
