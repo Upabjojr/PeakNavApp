@@ -7,7 +7,6 @@ import com.peaknav.pbf.MapReadResult;
 import com.peaknav.pbf.PointOfInterest;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -118,9 +117,9 @@ public class MapDataManager {
             int isolationParent = -1;
             float prominence = -1;
             DrawLabelCategory drawLabelCategory = null;
-            Map<String, String> tags = new HashMap<>();
+            // A view over the parsed tile's own list, not a copy of it (#164).
+            Map<String, String> tags = new com.peaknav.pbf.TagMap(pointOfInterest.tags);
             for (Tag tag : pointOfInterest.tags) {
-                tags.put(tag.key, tag.value);
                 if (tag.key.contains(":ja")) {
                     // The data itself declaring the place Japanese - which decides how,
                     // and whether, its kanji may be romanized below.

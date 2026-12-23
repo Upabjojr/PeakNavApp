@@ -52,6 +52,9 @@ public class PbfTileBinaryParser extends BinaryParser {
         }
     }
 
+    /** One node's tags while they are read; copied out for each node that has any. */
+    private final List<Tag> denseTags = new ArrayList<>();
+
     @Override
     protected void parseDense(Osmformat.DenseNodes nodes) {
         long id = 0;
@@ -61,17 +64,20 @@ public class PbfTileBinaryParser extends BinaryParser {
             id += nodes.getId(i);
             lat += nodes.getLat(i);
             lon += nodes.getLon(i);
-            List<Tag> tags = new LinkedList<>();
+            denseTags.clear();
             while (keyValuesList.hasNext()) {
                 int k = keyValuesList.next();
                 if (k == 0)
                     break;
                 int v = keyValuesList.next();
                 Tag tag = new Tag(getStringById(k), getStringById(v));
-                tags.add(tag);
+                denseTags.add(tag);
             }
             LatLong latLong = new LatLong(convertLongToCoord(lat), convertLongToCoord(lon));
-            if (tags.size() > 0) {
+            if (denseTags.size() > 0) {
+                // Kept as an array of exactly its size: a LinkedList per node cost 32 bytes
+                // and 24 more per tag, 8 MB over the places of a wide view (#164).
+                List<Tag> tags = java.util.Arrays.asList(denseTags.toArray(new Tag[0]));
                 PointOfInterest poi = new PointOfInterest(tile.zoomLevel, tags, latLong, id);
                 mapReadResult.pointOfInterests.add(poi);
             }
