@@ -766,12 +766,12 @@ public final class PhotoSkylineAligner {
         double eye = MapViewerScreen.GROUND_CLEARANCE_METERS + Math.max(0, screen.getCameraElevationMeters());
         TerrainHorizon horizon = null;
         for (int attempt = 0; attempt < attempts; attempt++) {
-            synchronized (LOCK) {
-                if (pending != p) {
+            synchronized (COMPUTE) {
+                if (!isCurrent(p)) {
                     return null; // another photo took over, or the picture was closed
                 }
+                horizon = TerrainHorizon.compute(LOADED_TERRAIN, latitude, longitude, eye, HORIZON_BINS);
             }
-            horizon = TerrainHorizon.compute(LOADED_TERRAIN, latitude, longitude, eye, HORIZON_BINS);
             if (horizon.coverage >= MIN_COVERAGE) {
                 break;
             }
@@ -783,9 +783,17 @@ public final class PhotoSkylineAligner {
             getLogger().info(TAG, "terrain never loaded far enough for a skyline match");
             return null;
         }
-        SkylineExtractor.Skyline skyline = skylineOf(p);
-        SkylineMatcher matcher = new SkylineMatcher(horizon, skyline.rows, skyline.confidence, p.width, p.height);
-        SkylineMatcher.Match m = Float.isNaN(p.verticalFovDeg) ? matcher.match() : matcher.match(p.verticalFovDeg);
+        SkylineMatcher.Match m;
+        synchronized (COMPUTE) {
+            // Checked again here: the terrain wait can take many seconds, and the extraction
+            // after it is the costliest step - not worth doing for a photo no longer shown.
+            if (!isCurrent(p)) {
+                return null;
+            }
+            SkylineExtractor.Skyline skyline = skylineOf(p);
+            SkylineMatcher matcher = new SkylineMatcher(horizon, skyline.rows, skyline.confidence, p.width, p.height);
+            m = Float.isNaN(p.verticalFovDeg) ? matcher.match() : matcher.match(p.verticalFovDeg);
+        }
         p.lastMatch = m;
         p.horizon = horizon;
         p.horizonLat = latitude;
@@ -813,6 +821,18 @@ public final class PhotoSkylineAligner {
             return pending == p;
         }
     }
+
+    /**
+     * Held for the heavy part of a match - the horizon, the skyline extraction, the pose
+     * search - but not while waiting for terrain to load.
+     *
+     * <p>The automatic match and the button each start their own worker, and both could run
+     * that part at once: a 1.3.3 user's 32-bit phone was caught with two matches side by side,
+     * one tracing the skyline and the other computing the horizon, both stalled on garbage
+     * collection. One at a time costs nothing in the common case (the second waits for the
+     * first and then reuses its traced skyline) and halves the peak memory and CPU otherwise.
+     */
+    private static final Object COMPUTE = new Object();
 
     /** Whether a match the button started is running. */
     private static final java.util.concurrent.atomic.AtomicBoolean MATCHING =
