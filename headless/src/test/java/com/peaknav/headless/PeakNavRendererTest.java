@@ -504,6 +504,10 @@ class PeakNavRendererTest {
         // which is the case the switch has to cover.
         renderer.setSky(true);
         renderer.setSkyMode(2);
+        // One instant for every capture. On the wall clock the sky model recomputes the stars
+        // every 10 s, and a recompute landing between two captures shifted every star by a
+        // fraction of a pixel - 4,000 differing pixels in a test that expects none.
+        renderer.setSkyTimeMillis(java.time.Instant.parse("2026-01-15T21:00:00Z").toEpochMilli());
         renderer.setConstellations(true);
         renderer.setStarNames(true);
         renderer.aim(180f, 35f);

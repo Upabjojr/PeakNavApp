@@ -370,31 +370,40 @@ public class MapTile {
         return textureHeight;
     }
 
-    public void renderPixmapsToTextures() {
-        // Requires OpenGL context!
-        while (!texturePixmapMap.isEmpty()) {
-            DrawingPair pair = texturePixmapMap.remove();
-            if (disposed) {
-                // The tile was evicted while this upload sat in the queue. Uploading now
-                // would put a texture into a textureMap that dispose() has already emptied,
-                // so nothing would ever free it.
-                pair.pixmap.dispose();
-                ResourceStats.pixmapsDisposed.incrementAndGet();
-                continue;
-            }
-            // TODO: check if satellite provider has changed...
-            Texture texture = createLayerTexture(pair.layer, pair.pixmap);
-            PixmapLayerName layer = pair.layer;
-            Texture previousTexture = textureMap.get(layer);
-            textureMap.put(layer, texture);
-            if (previousTexture != null) {
-                previousTexture.dispose();
-                ResourceStats.texturesDisposed.incrementAndGet();
-            }
+    /**
+     * Turns one drawn layer of this tile into a GL texture. Requires the OpenGL context.
+     *
+     * <p>One layer per call, not all of them: each upload builds mip-maps for a texture of up to
+     * 1024² texels, and the render thread does them between frames. {@link
+     * com.peaknav.viewer.render_tiles.MapTilePixmapToTexturesHandler} queues the tile once per
+     * layer and spreads the calls over frames.
+     */
+    public void renderOnePixmapToTexture() {
+        // poll, not isEmpty + remove: dispose() drains the same queue and can empty it in between.
+        DrawingPair pair = texturePixmapMap.poll();
+        if (pair == null) {
+            return;
+        }
+        if (disposed) {
+            // The tile was evicted while this upload sat in the queue. Uploading now
+            // would put a texture into a textureMap that dispose() has already emptied,
+            // so nothing would ever free it.
             pair.pixmap.dispose();
             ResourceStats.pixmapsDisposed.incrementAndGet();
-            refreshUserData();
+            return;
         }
+        // TODO: check if satellite provider has changed...
+        Texture texture = createLayerTexture(pair.layer, pair.pixmap);
+        PixmapLayerName layer = pair.layer;
+        Texture previousTexture = textureMap.get(layer);
+        textureMap.put(layer, texture);
+        if (previousTexture != null) {
+            previousTexture.dispose();
+            ResourceStats.texturesDisposed.incrementAndGet();
+        }
+        pair.pixmap.dispose();
+        ResourceStats.pixmapsDisposed.incrementAndGet();
+        refreshUserData();
     }
 
     /**

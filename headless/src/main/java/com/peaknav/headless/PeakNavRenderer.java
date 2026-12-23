@@ -208,6 +208,9 @@ public final class PeakNavRenderer implements AutoCloseable {
             // Installed before the map screen opens, so nothing it does can get past.
             app.nativeScreenCaller = renderer.snapshotWriter;
             com.badlogic.gdx.Gdx.net = renderer.snapshotWriter.withoutBrowser(com.badlogic.gdx.Gdx.net);
+            // Finished frames, not a responsive screen: drawn layers become textures in the
+            // frame they are found, as the waits for a settled view expect.
+            getC().mapTilePixmapToTexturesHandler.setUnbudgeted(true);
             app.setScreen(app.mapViewerScreen);
             renderer.renderIntoOffscreenBuffer();
         });
