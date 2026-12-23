@@ -89,7 +89,7 @@ public class LabelRenderer {
         // Bucketed by angle, so every POI here already matches currentAngle.
         getC().O.iterateOverDisplayablePoisForAngle(currentAngle, poiObject -> {
             DrawLabel drawLabel = poiObject.drawLabel;
-            if (!drawLabel.isVisible())
+            if (drawLabel == null || !drawLabel.isVisible())
                 return;
             drawLabel.drawOnSpriteBatch(spriteBatch);
             labelsDrawnThisFrame++;
@@ -99,7 +99,7 @@ public class LabelRenderer {
     private void drawDisplayablePoiVerticalLines(int currentAngle) {
         getC().O.iterateOverDisplayablePoisForAngle(currentAngle, poiObject -> {
             DrawLabel drawLabel = poiObject.drawLabel;
-            if (!drawLabel.isVisible())
+            if (drawLabel == null || !drawLabel.isVisible())
                 return;
             float upperPos = drawLabel.getScreenLabelY();
             float screenPoiX = drawLabel.getScreenPoiX();
@@ -111,13 +111,14 @@ public class LabelRenderer {
 
     private void drawDisplayablePoiRectangles(int angle) {
         getC().O.iterateOverDisplayablePoisForAngle(angle, poiObject -> {
-            if (!poiObject.drawLabel.isVisible())
+            DrawLabel drawLabel = poiObject.drawLabel;
+            if (drawLabel == null || !drawLabel.isVisible())
                 return;
-            if (poiObject.drawLabel.lock.tryLock()) {
+            if (drawLabel.lock.tryLock()) {
                 try {
-                    poiObject.drawLabel.drawRectangle(shapeRenderer);
+                    drawLabel.drawRectangle(shapeRenderer);
                 } finally {
-                    poiObject.drawLabel.lock.unlock();
+                    drawLabel.lock.unlock();
                 }
             }
         });

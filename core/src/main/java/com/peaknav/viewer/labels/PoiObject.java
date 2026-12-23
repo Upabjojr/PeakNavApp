@@ -18,7 +18,14 @@ public class PoiObject {
     public final float lat, lon;
     /** Metres; NaN for a place or hut whose terrain was not loaded when it was read. */
     public float elevation;
-    public transient DrawLabel drawLabel;
+    /**
+     * The label, only while the place is not hidden behind the mountains: made by the
+     * visibility pass when the place comes into view and dropped when it goes out. Labels for
+     * every place loaded were 95,000 in a plain with mountains in view, of which some 28,600
+     * could be seen and 762 were drawn (#164). Null otherwise, and it can become null at any
+     * moment: read it once into a local, and check it.
+     */
+    public transient volatile DrawLabel drawLabel;
     public final int isolationParent;
     /** Metres of prominence from the map data, or -1 when it carries none. */
     public final float prominence;
@@ -250,9 +257,25 @@ public class PoiObject {
         return latin != null ? latin : getC().transliterator.transliterate(name);
     }
 
-    public void fillDrawLabel(DrawLabelCategory drawLabelCategory) {
-        drawLabel = new DrawLabel(drawLabelCategory, this);
-        // drawLabel.updatePosition(true);
+    /** The label, made if there is none. The visibility worker's alone. */
+    public DrawLabel ensureDrawLabel() {
+        DrawLabel label = drawLabel;
+        if (label == null) {
+            label = new DrawLabel(drawLabelCategory, this);
+            drawLabel = label;
+        }
+        return label;
+    }
+
+    /** The place has gone out of view: its label is let go. The visibility worker's alone. */
+    public void dropDrawLabel() {
+        drawLabel = null;
+    }
+
+    /** Whether the place lies behind a camera at {@code camPos} looking along {@code camDir}. */
+    public boolean isBehind(Vector3 camPos, Vector3 camDir) {
+        return (pos.x - camPos.x) * camDir.x + (pos.y - camPos.y) * camDir.y
+                + (pos.z - camPos.z) * camDir.z < 0;
     }
 
     public PoiObject(
@@ -296,7 +319,7 @@ public class PoiObject {
     }
 
     public int hashCode() {
-        return name.hashCode() + drawLabel.hashCode() + ((int)lat*1000000) + ((int)lon*1000000)
+        return name.hashCode() + ((int)lat*1000000) + ((int)lon*1000000)
                 + ((int)elevation*1000000);
     }
 

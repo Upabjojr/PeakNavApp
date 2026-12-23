@@ -155,8 +155,14 @@ public class DrawLabel {
     private static final float OUTLINE_HEIGHT_FRACTION = 0.11f;
     private static final float OUTLINE_MIN_PIXELS = 2f;
 
-    private final float[] outlineVertices = new float[8];
+    /**
+     * The border's corners while a plate is drawn. One for every label: plates are drawn on the
+     * render thread only, one at a time. It was an array per label, 3 MB over the labels of a
+     * wide view (#164).
+     */
+    private static final float[] outlineVertices = new float[8];
 
+    /** Render thread only (see {@link #outlineVertices}). */
     public void drawRectangle(ShapeRenderer shapeRenderer) {
         if (polygon == null)
             return;
@@ -204,7 +210,7 @@ public class DrawLabel {
         this.drawLabelCategory = drawLabelCategory;
         this.mapViewerScreen = getC().getMapViewerScreen();
 
-        updatePosition(poiObject.getPosition3D(tempVec3));
+        updatePosition(poiObject.getPosition3D(SCRATCH.get()));
 
         String text = this.getText();
         Color color = this.drawLabelCategory.getTextColor();
@@ -264,46 +270,47 @@ public class DrawLabel {
         return drawLabelCategory.getTextFromDrawLabel(poiObject);
     }
 
-    public void updateHiddenByMountains() {
-        hiddenByMountains = !getC().visibility.checkVisible(
-                poiObject.getPosition3D(tempVec1), mapViewerScreen.impactPixmap);
-    }
-
-    // TODO: check if we can reduce the number of these temp vars:
-    private final Vector3 tempVec1 = new Vector3();
-    private final Vector3 tempVec2 = new Vector3();
-    private final Vector3 tempVec3 = new Vector3();
-
-    private final Vector3 mPosition = new Vector3();
-    private final Vector3 tempVec4 = new Vector3();
+    /**
+     * A scratch vector for each thread. Each label had five of its own, 9.5 MB over the labels
+     * of a wide view (#164); they could not simply be shared, since the render thread and the
+     * visibility worker work on labels at the same time (see {@link #updatePosition()}). One per
+     * thread keeps them apart as well. An anonymous subclass, as in Visibility and ImpactPixmap,
+     * rather than ThreadLocal.withInitial.
+     */
+    private static final ThreadLocal<Vector3> SCRATCH = new ThreadLocal<Vector3>() {
+        @Override
+        protected Vector3 initialValue() {
+            return new Vector3();
+        }
+    };
 
     /**
      * Under the label's own lock, as the polygon's rebuild is: the render thread (moving camera)
      * and the visibility worker call this on the same label at once, under locks of their own,
-     * and shared the scratch vectors below - one set mPosition while the other read it back,
-     * and a label jumped to the corner of the screen, or was placed by the overlap pass on the
-     * wrong shape.
+     * and shared the label's scratch vectors - one set the projected position while the other
+     * read it back, and a label jumped to the corner of the screen, or was placed by the
+     * overlap pass on the wrong shape. The scratch is now each thread's own.
      */
     public void updatePosition() {
         lock.lock();
         try {
-            updatePosition(poiObject.getPosition3D(tempVec2));
+            updatePosition(poiObject.getPosition3D(SCRATCH.get()));
             updateLabelPolygonCoordinates();
         } finally {
             lock.unlock();
         }
     }
 
-    private void updatePosition(Vector3 tempVec) {
-        mPosition.set(tempVec);
+    /** Projects {@code position}, a scratch vector of the calling thread's, in place. */
+    private void updatePosition(Vector3 position) {
         try {
             // TODO: camera lock?
-            mapViewerScreen.cam.project(mPosition);
+            mapViewerScreen.cam.project(position);
         } catch (NullPointerException nullPointerException) {
             return;
         }
-        screenPoiX = mPosition.x;
-        screenPoiY = mPosition.y;
+        screenPoiX = position.x;
+        screenPoiY = position.y;
         screenLabelY = Math.max(
                 getCategoryScreenLabelY(),
                 screenPoiY + drawLabelCategory.shiftLabelY);
@@ -311,8 +318,7 @@ public class DrawLabel {
     }
 
     public void updateHiddenBehindCamera() {
-        poiObject.getPosition3D(tempVec4);
-        hiddenBehind = tempVec4.sub(mapViewerScreen.cam.position).dot(mapViewerScreen.cam.direction) < 0;
+        hiddenBehind = poiObject.isBehind(mapViewerScreen.cam.position, mapViewerScreen.cam.direction);
     }
 
     private float getCategoryScreenLabelY() {
@@ -405,6 +411,11 @@ public class DrawLabel {
     }
 
     public boolean isVisibleByPreferences() {
+        return isVisibleByPreferences(drawLabelCategory);
+    }
+
+    /** Whether labels of this kind are switched on. */
+    public static boolean isVisibleByPreferences(DrawLabelCategory drawLabelCategory) {
         switch (drawLabelCategory) {
             case PEAK:
                 return P.isPeakVisible();

@@ -73,8 +73,6 @@ public class RunnableRetrievePOIs extends StoppableRunnable {
             getLogger().debug(TAG, "Retrieved " + foundPOIs.size() + " peaks");
             for (PoiObject poiObject : foundPOIs) {
                 poiObject.updatePositionToTargetLongitude();
-                poiObject.fillDrawLabel(poiObject.drawLabelCategory);
-                assert poiObject.drawLabel != null;
                 if (poiObject.drawLabelCategory == DrawLabelCategory.PEAK) {
                     newListOfPeaks.add(poiObject);
                 } else {
@@ -118,8 +116,6 @@ public class RunnableRetrievePOIs extends StoppableRunnable {
         // TODO: "updatePeakData()" should be called before "peaksNearby" is overwritten:
         // updatePeakData(foundPeaks, true);
         for (PoiObject poiObject : foundPOIs) {
-            poiObject.fillDrawLabel(poiObject.drawLabelCategory);
-            assert poiObject.drawLabel != null;
             if (poiObject.drawLabelCategory == DrawLabelCategory.PEAK) {
                 newListOfPeaks.add(poiObject);
             } else {

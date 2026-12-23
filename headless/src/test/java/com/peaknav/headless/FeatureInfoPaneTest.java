@@ -94,7 +94,7 @@ class FeatureInfoPaneTest {
         final PoiObject[] peak = new PoiObject[1];
         final int[][] at = new int[1][];
         renderer.runOnRenderThread(() -> PeakNavUtils.getC().O.iterateOverDisplayablePois(poi -> {
-            if (peak[0] == null && poi.drawLabelCategory == DrawLabelCategory.PEAK && poi.drawLabel.isVisible()) {
+            if (peak[0] == null && poi.drawLabelCategory == DrawLabelCategory.PEAK && poi.drawLabel != null && poi.drawLabel.isVisible()) {
                 int[] p = onThePlate(poi.drawLabel);
                 if (p[0] > 20 && p[0] < WIDTH - 20 && p[1] > 20 && p[1] < HEIGHT - 20) {
                     peak[0] = poi;

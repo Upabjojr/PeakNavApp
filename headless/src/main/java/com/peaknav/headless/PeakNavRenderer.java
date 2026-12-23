@@ -691,10 +691,15 @@ public final class PeakNavRenderer implements AutoCloseable {
         final int[] c = new int[5];   // displayable, byMountains, behind, byLabel, visible
         onRenderThread(() -> getC().O.iterateOverDisplayablePois(poi -> {
             c[0]++;
-            if (poi.drawLabel.hiddenByMountains) c[1]++;
-            if (poi.drawLabel.hiddenBehind) c[2]++;
-            if (poi.drawLabel.hiddenByLabel) c[3]++;
-            if (poi.drawLabel.isVisible()) c[4]++;
+            DrawLabel label = poi.drawLabel;
+            if (label == null) {
+                c[1]++;   // let go: the place went out of view
+                return;
+            }
+            if (label.hiddenByMountains) c[1]++;
+            if (label.hiddenBehind) c[2]++;
+            if (label.hiddenByLabel) c[3]++;
+            if (label.isVisible()) c[4]++;
         }));
         return "\"displayable\":" + c[0] + ",\"hiddenByMountains\":" + c[1]
                 + ",\"hiddenBehind\":" + c[2] + ",\"hiddenByLabel\":" + c[3]

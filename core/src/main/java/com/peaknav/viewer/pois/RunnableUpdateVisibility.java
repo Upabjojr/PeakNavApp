@@ -34,6 +34,14 @@ public class RunnableUpdateVisibility extends StoppableRunnable {
     private final static LabelOverlapIndex overlapIndexFront = new LabelOverlapIndex();
     private final static LabelOverlapIndex overlapIndexBack = new LabelOverlapIndex();
     private final static List<PoiObject> newDisplayablePois = new ArrayList<>(2048);
+    /** A place's position while its visibility is asked; each worker thread its own. */
+    private static final ThreadLocal<com.badlogic.gdx.math.Vector3> scratch =
+            new ThreadLocal<com.badlogic.gdx.math.Vector3>() {
+                @Override
+                protected com.badlogic.gdx.math.Vector3 initialValue() {
+                    return new com.badlogic.gdx.math.Vector3();
+                }
+            };
 
     private final static List<PoiObject> newVisiblePeaks = new ArrayList<>(8*2048);
     private final static List<PoiObject> newVisiblePois = new ArrayList<>(8*2048);
@@ -176,9 +184,12 @@ public class RunnableUpdateVisibility extends StoppableRunnable {
         newDisplayablePois.clear();
 
         C.O.iterateOverVisiblePoisUnstoppable(poiObject -> {
-            poiObject.drawLabel.updatePosition();
-            poiObject.drawLabel.updateGlyphData(overlapIndexFront, overlapIndexBack);
-            if (poiObject.drawLabel.isVisibleIgnoreCameraOrientation())
+            DrawLabel drawLabel = poiObject.drawLabel;
+            if (drawLabel == null)
+                return;
+            drawLabel.updatePosition();
+            drawLabel.updateGlyphData(overlapIndexFront, overlapIndexBack);
+            if (drawLabel.isVisibleIgnoreCameraOrientation())
                 newDisplayablePois.add(poiObject);
         });
 
@@ -188,11 +199,12 @@ public class RunnableUpdateVisibility extends StoppableRunnable {
     private void updateFrontOfCameraPOIs() {
         newDisplayablePois.clear();
         C.O.iterateOverVisiblePoisUnstoppable(poiObject -> {
-            if (!poiObject.drawLabel.isVisibleIgnoreCameraOrientation()) {
+            DrawLabel drawLabel = poiObject.drawLabel;
+            if (drawLabel == null || !drawLabel.isVisibleIgnoreCameraOrientation()) {
                 return;
             }
-            poiObject.drawLabel.updateHiddenBehindCamera();
-            if (poiObject.drawLabel.isVisible())
+            drawLabel.updateHiddenBehindCamera();
+            if (drawLabel.isVisible())
                 newDisplayablePois.add(poiObject);
         });
 
@@ -216,24 +228,30 @@ public class RunnableUpdateVisibility extends StoppableRunnable {
             // A place whose height is not known yet has no position to label.
             if (!poiObject.resolveElevation())
                 return;
-            DrawLabel drawLabel = poiObject.drawLabel;
+            // Asked of the place itself, before it has a label: only the places that can be
+            // seen get one, and a place hidden now lets its label go (#164). Raising the
+            // camera, or moving it, runs this pass again, and a place that comes into view
+            // gets its label then.
+            if (!DrawLabel.isVisibleByPreferences(poiObject.drawLabelCategory)
+                    || !getC().visibility.checkVisible(
+                            poiObject.getPosition3D(scratch.get()), mapViewerScreen.impactPixmap)) {
+                poiObject.dropDrawLabel();
+                return;
+            }
+            DrawLabel drawLabel = poiObject.ensureDrawLabel();
 
             drawLabel.lock.lock();
             try {
                 drawLabel.updatePosition();
                 drawLabel.resetVisibility();
-                drawLabel.updateHiddenByMountains();
             } finally {
-
                 drawLabel.lock.unlock();
             }
 
-            if (drawLabel.isVisibleByMountains()) {
-                if (drawLabel.drawLabelCategory == DrawLabelCategory.PEAK)
-                    newVisiblePeaks.add(poiObject);
-                else
-                    newVisiblePois.add(poiObject);
-            }
+            if (drawLabel.drawLabelCategory == DrawLabelCategory.PEAK)
+                newVisiblePeaks.add(poiObject);
+            else
+                newVisiblePois.add(poiObject);
         });
 
         // Collections.sort(newVisiblePeaks, getComparatorPeaks(getC().L.getTargetLatitude(), getC().L.getTargetLongitude(), getC().L.getCurrentTerrainEle()));

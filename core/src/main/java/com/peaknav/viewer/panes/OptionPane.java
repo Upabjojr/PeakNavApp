@@ -714,7 +714,7 @@ public class OptionPane {
         addCheckingStateProperty(checkBoxLargeFonts, ()->P.getViewLargeFonts());
         checkBoxLargeFonts.addClickListener(() -> changer.execute(() -> {
             P.setViewLargeFonts(checkBoxLargeFonts.isChecked());
-            getC().O.iterateOverVisiblePoisUnstoppable(poiObject -> poiObject.drawLabel.updateLabelPolygonCoordinates());
+            getC().O.iterateOverVisiblePoisUnstoppable(OptionPane::rebuildLabelPlate);
             // And placed again, as after a change of units: every label has changed size, and
             // which ones hide each other was still the answer for the other size.
             getC().dataRetrieveThreadManager.triggerUpdateVisibilityLabelOverlap();
@@ -2083,7 +2083,7 @@ public class OptionPane {
         if (getC() != null && getC().O != null) {
             getC().submitExecutorGeneric(() -> {
                 getC().O.iterateOverVisiblePoisUnstoppable(
-                        poiObject -> poiObject.drawLabel.updateLabelPolygonCoordinates());
+                        OptionPane::rebuildLabelPlate);
                 getC().dataRetrieveThreadManager.triggerUpdateVisibilityLabelOverlap();
             });
         }
@@ -2470,5 +2470,13 @@ public class OptionPane {
 
     public Table getTable() {
         return table;
+    }
+
+    /** A label's plate measured again; a place out of view has no label (see PoiObject#drawLabel). */
+    private static void rebuildLabelPlate(com.peaknav.viewer.labels.PoiObject poiObject) {
+        com.peaknav.viewer.labels.DrawLabel label = poiObject.drawLabel;
+        if (label != null) {
+            label.updateLabelPolygonCoordinates();
+        }
     }
 }

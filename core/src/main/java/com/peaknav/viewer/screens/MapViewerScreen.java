@@ -2274,7 +2274,11 @@ public class MapViewerScreen implements Screen {
 		renderSobelOutlines(sobelTexture);
 
 		if (flagChange) {
-			getC().O.iterateOverDisplayablePois(poiObject -> poiObject.drawLabel.updatePosition());
+			getC().O.iterateOverDisplayablePois(poiObject -> {
+				com.peaknav.viewer.labels.DrawLabel label = poiObject.drawLabel;
+				if (label != null)
+					label.updatePosition();
+			});
 		}
 
 		labelRenderer.render(deltaTime);

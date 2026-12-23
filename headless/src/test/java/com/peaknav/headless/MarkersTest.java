@@ -198,7 +198,7 @@ class MarkersTest {
         final PoiObject[] peak = new PoiObject[1];
         final int[][] at = new int[1][];
         renderer.runOnRenderThread(() -> PeakNavUtils.getC().O.iterateOverDisplayablePois(poi -> {
-            if (peak[0] == null && poi.drawLabelCategory == DrawLabelCategory.PEAK && poi.drawLabel.isVisible()) {
+            if (peak[0] == null && poi.drawLabelCategory == DrawLabelCategory.PEAK && poi.drawLabel != null && poi.drawLabel.isVisible()) {
                 DrawLabelCategory c = poi.drawLabelCategory;
                 float px = poi.drawLabel.getScreenPoiX() + c.rotationAngleCos * 12 - c.rotationAngleSin * 6;
                 float py = poi.drawLabel.getScreenLabelY() + c.rotationAngleSin * 12 + c.rotationAngleCos * 6;
